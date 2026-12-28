@@ -1,6 +1,6 @@
 /**
  * validate.js
- * Zod schema validation middleware for Express routes.
+ * Zod schema validation middleware for Express routes (supports Zod v3 and v4).
  */
 
 const validate = (schema) => (req, res, next) => {
@@ -11,16 +11,18 @@ const validate = (schema) => (req, res, next) => {
             params: req.params,
         });
 
-        // Assign sanitized & validated data back
         if (parsed.body) req.body = parsed.body;
         if (parsed.query) req.query = parsed.query;
         if (parsed.params) req.params = parsed.params;
 
         next();
     } catch (err) {
-        if (err.errors) {
-            const errorDetails = err.errors.map((e) => ({
-                field: e.path.filter((p) => p !== 'body' && p !== 'query' && p !== 'params').join('.') || e.path.join('.'),
+        const issues = err.issues || err.errors;
+        if (Array.isArray(issues) && issues.length > 0) {
+            const errorDetails = issues.map((e) => ({
+                field: (e.path || [])
+                    .filter((p) => p !== 'body' && p !== 'query' && p !== 'params')
+                    .join('.') || (e.path || []).join('.'),
                 message: e.message,
             }));
             return res.status(400).json({
@@ -31,7 +33,7 @@ const validate = (schema) => (req, res, next) => {
         }
         return res.status(400).json({
             success: false,
-            message: 'Invalid request data',
+            message: err.message || 'Invalid request data',
         });
     }
 };

@@ -10,7 +10,9 @@ export default function Login() {
   const { login } = useAuth();
   
   // Reads exact role from URL: ?role=teacher, ?role=receptionist, ?role=admin, or defaults to 'student'
-  const roleFromUrl = searchParams.get('role') || (searchParams.get('type') === 'student' ? 'student' : 'student');
+  const roleParam = searchParams.get('role');
+  const validRoleTabs = ['student', 'teacher', 'receptionist', 'admin'];
+  const roleFromUrl = validRoleTabs.includes(roleParam) ? roleParam : 'student';
 
   const [selectedRole, setSelectedRole] = useState(roleFromUrl);
   const [username, setUsername] = useState('');
@@ -19,9 +21,8 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (roleFromUrl) {
-      setSelectedRole(roleFromUrl);
-    }
+    setSelectedRole(roleFromUrl);
+    setError('');
   }, [roleFromUrl]);
 
   const handleLogin = async (e) => {
@@ -30,7 +31,7 @@ export default function Login() {
     setSubmitting(true);
 
     try {
-      const user = await login(username, password);
+      const user = await login(username, password, selectedRole);
 
       // Route by real user role returned from API
       if (user.role === 'student') {
@@ -146,6 +147,40 @@ export default function Login() {
             </p>
           </div>
 
+          {searchParams.get('expired') === '1' && !error && (
+            <div className="p-3.5 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 rounded-xl text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2 font-semibold">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+              <span>Your session has expired. Please sign in again to continue.</span>
+            </div>
+          )}
+
+          {/* Role Tab Selector (each tab strictly accepts only its matching DB role) */}
+          <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-[11px] font-bold">
+            {[
+              { id: 'student', label: 'Student' },
+              { id: 'teacher', label: 'Teacher' },
+              { id: 'receptionist', label: 'Reception' },
+              { id: 'admin', label: 'Admin' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setSelectedRole(tab.id);
+                  setError('');
+                  navigate(`/login?role=${tab.id}`, { replace: true });
+                }}
+                className={`py-2 rounded-lg transition cursor-pointer ${
+                  selectedRole === tab.id
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           {error && (
             <div className="p-3.5 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 rounded-xl text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
@@ -199,6 +234,15 @@ export default function Login() {
                 meta.buttonText
               )}
             </button>
+
+            <div className="text-center pt-1">
+              <Link
+                to="/forgot-password"
+                className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+              >
+                Forgot your password?
+              </Link>
+            </div>
           </form>
         </div>
       </main>

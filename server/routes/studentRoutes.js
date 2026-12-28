@@ -1,6 +1,6 @@
 /**
  * studentRoutes.js
- * Student management routing.
+ * Student management, documents, photo upload, soft-archive, and permissions routing.
  */
 
 const express = require('express');
@@ -11,35 +11,35 @@ const {
     getStudentById,
     updateStudent,
     deleteStudent,
+    restoreStudent,
+    uploadStudentPhoto,
+    getStudentDocuments,
+    uploadStudentDocument,
+    deleteStudentDocument,
     swap11to12,
     bulkArchive12th,
     admitStudentSchema,
+    updateStudentSchema,
 } = require('../controllers/studentController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { protect, authorize, requirePermission } = require('../middleware/authMiddleware');
 const validate = require('../middleware/validate');
+const upload = require('../middleware/upload');
 
-// All student routes require authentication
 router.use(protect);
 
-// Admission (Admin / Reception)
-router.post('/admit', authorize('admin', 'reception'), validate(admitStudentSchema), admitStudent);
+router.post('/admit', requirePermission('can_admit_students'), validate(admitStudentSchema), admitStudent);
+router.post('/swap-11-to-12', requirePermission('can_promote_students'), swap11to12);
+router.post('/bulk-archive-12th', requirePermission('can_archive_students'), bulkArchive12th);
 
-// Promotion 11th -> 12th (Admin / Reception)
-router.post('/swap-11-to-12', authorize('admin', 'reception'), swap11to12);
-
-// Bulk archive 12th passed batch (Admin / Reception)
-router.post('/bulk-archive-12th', authorize('admin', 'reception'), bulkArchive12th);
-
-// List all students (Admin / Reception / Teacher)
 router.get('/', authorize('admin', 'reception', 'teacher'), getStudents);
-
-// Get student details (Admin, Reception, Teacher, or Student for self)
 router.get('/:id', getStudentById);
+router.patch('/:id', requirePermission('can_edit_students'), validate(updateStudentSchema), updateStudent);
+router.delete('/:id', requirePermission('can_archive_students'), deleteStudent);
+router.post('/:id/restore', authorize('admin'), restoreStudent);
 
-// Update student (Admin / Reception)
-router.patch('/:id', authorize('admin', 'reception'), updateStudent);
-
-// Delete student (Admin / Reception)
-router.delete('/:id', authorize('admin', 'reception'), deleteStudent);
+router.post('/:id/photo', requirePermission('can_edit_students'), upload.single('file'), uploadStudentPhoto);
+router.get('/:id/documents', getStudentDocuments);
+router.post('/:id/documents', requirePermission('can_edit_students'), upload.single('file'), uploadStudentDocument);
+router.delete('/:id/documents/:docId', requirePermission('can_edit_students'), deleteStudentDocument);
 
 module.exports = router;

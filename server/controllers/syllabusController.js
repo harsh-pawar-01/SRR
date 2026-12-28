@@ -10,11 +10,9 @@ const supabase = require('../config/supabase');
 exports.addChapterSchema = z.object({
     body: z.object({
         classGrade: z.enum(['11th', '12th'], {
-            errorMap: () => ({ message: "classGrade must be '11th' or '12th'" }),
+            message: "classGrade must be '11th' or '12th'",
         }),
-        subject: z.enum(['Physics', 'Chemistry', 'Mathematics', 'Biology'], {
-            errorMap: () => ({ message: 'Subject must be Physics, Chemistry, Mathematics, or Biology' }),
-        }),
+        subject: z.string().min(1, 'Subject is required').trim(),
         chapterName: z.string().min(2, 'Chapter name is required').trim(),
     }),
 });
@@ -36,6 +34,7 @@ exports.getSyllabus = async (req, res, next) => {
             });
         }
 
+        const userEmbed = req.user?.role === 'student' ? 'users (name)' : 'users (name, username)';
         let query = supabase
             .from('syllabus')
             .select(`
@@ -45,10 +44,7 @@ exports.getSyllabus = async (req, res, next) => {
                 chapter_name,
                 completed_at,
                 created_by,
-                users (
-                    name,
-                    username
-                )
+                ${userEmbed}
             `)
             .eq('class_grade', classGrade)
             .order('completed_at', { ascending: true });

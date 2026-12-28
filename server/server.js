@@ -38,6 +38,18 @@ const attendanceRoutes = require('./routes/attendanceRoutes');
 const syllabusRoutes = require('./routes/syllabusRoutes');
 const consultationRoutes = require('./routes/consultationRoutes');
 const feeRoutes = require('./routes/feeRoutes');
+const academicRoutes = require('./routes/academicRoutes');
+const examRoutes = require('./routes/examRoutes');
+const timetableRoutes = require('./routes/timetableRoutes');
+const noticeRoutes = require('./routes/noticeRoutes');
+const staffRoutes = require('./routes/staffRoutes');
+const adminRoutes = require('./routes/adminRoutes');
+const materialRoutes = require('./routes/materialRoutes');
+const assignmentRoutes = require('./routes/assignmentRoutes');
+const remarkRoutes = require('./routes/remarkRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
+const studentPortalRoutes = require('./routes/studentPortalRoutes');
+const receptionRoutes = require('./routes/receptionRoutes');
 
 // Supabase Connection Verification
 (async () => {
@@ -72,8 +84,8 @@ app.use(cors({
     credentials: true,
 }));
 
-// Request Body Parsing with Strict Size Limit
-app.use(express.json({ limit: '10kb' }));
+// Request Body Parsing with Size Limit
+app.use(express.json({ limit: '1mb' }));
 
 // Strict Rate Limiting on Login & Public Form Endpoints
 const loginLimiter = rateLimit({
@@ -116,7 +128,7 @@ app.get('/api/health', (req, res) => {
 
 // Mount Routes under /api
 app.use('/api/auth', (req, res, next) => {
-    if (req.method === 'POST' && req.path === '/login') {
+    if (req.method === 'POST' && (req.path === '/login' || req.path === '/forgot-password' || req.path === '/reset-password')) {
         return loginLimiter(req, res, next);
     }
     next();
@@ -136,6 +148,23 @@ app.use('/api/consultations', (req, res, next) => {
 }, consultationRoutes);
 
 app.use('/api/fees', feeRoutes);
+app.use('/api/academics', academicRoutes);
+app.use('/api/exams', examRoutes);
+app.use('/api/timetable', timetableRoutes);
+app.use('/api/notices', noticeRoutes);
+app.use('/api/staff', staffRoutes);
+app.use('/api/admin', (req, res, next) => {
+    if (req.method === 'POST' && req.path === '/public/contact') {
+        return consultationLimiter(req, res, next);
+    }
+    next();
+}, adminRoutes);
+app.use('/api/materials', materialRoutes);
+app.use('/api/assignments', assignmentRoutes);
+app.use('/api/remarks', remarkRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/student-portal', studentPortalRoutes);
+app.use('/api/reception', receptionRoutes);
 
 // Centralized Error Handler (Never leak stack traces in production)
 app.use((err, req, res, next) => {

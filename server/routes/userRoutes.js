@@ -1,12 +1,13 @@
 /**
  * userRoutes.js
- * Admin-only user management routing.
+ * Admin-only user management, activation, and receptionist permissions routing.
  */
 
 const express = require('express');
 const router = express.Router();
 const {
     getUsers,
+    getPermissionsDefaults,
     createUser,
     updateUser,
     deactivateUser,
@@ -16,8 +17,9 @@ const {
 const { protect, authorize } = require('../middleware/authMiddleware');
 const validate = require('../middleware/validate');
 
-// All user management routes require admin role
 router.use(protect, authorize('admin'));
+
+router.get('/permissions-defaults', getPermissionsDefaults);
 
 router.route('/')
     .get(getUsers)

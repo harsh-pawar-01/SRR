@@ -14,8 +14,8 @@ const {
 const { protect, authorize } = require('../middleware/authMiddleware');
 const validate = require('../middleware/validate');
 
-// Public or Authenticated reading
-router.get('/:classGrade', getSyllabus);
+// Protected reading (do not leak internal faculty usernames publicly)
+router.get('/:classGrade', protect, getSyllabus);
 
 // Protected routes for chapter modification
 router.post('/', protect, authorize('admin', 'teacher'), validate(addChapterSchema), addChapter);

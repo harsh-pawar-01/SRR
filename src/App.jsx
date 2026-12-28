@@ -4,9 +4,17 @@ import { AuthProvider, ProtectedRoute } from './context/AuthContext';
 
 // Public Pages
 import Home from './pages/public/Home';
+import About from './pages/public/About';
+import Courses from './pages/public/Courses';
+import Faculty from './pages/public/Faculty';
+import Gallery from './pages/public/Gallery';
+import Testimonials from './pages/public/Testimonials';
+import Contact from './pages/public/Contact';
 import Login from './pages/public/Login';
+import ForgotPassword from './pages/public/ForgotPassword';
 import Admissions from './pages/public/Admissions';
 import HallOfFame from './pages/public/HallOfFame';
+import NotFound from './pages/public/NotFound';
 
 // Dashboards
 import StudentDashboard from './pages/student/StudentDashboard';
@@ -21,7 +29,14 @@ export default function App() {
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<Home />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/courses" element={<Courses />} />
+          <Route path="/faculty" element={<Faculty />} />
+          <Route path="/gallery" element={<Gallery />} />
+          <Route path="/testimonials" element={<Testimonials />} />
+          <Route path="/contact" element={<Contact />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/admissions" element={<Admissions />} />
           <Route path="/halloffame" element={<HallOfFame />} />
 
@@ -64,7 +79,7 @@ export default function App() {
             path="/teacher/physics"
             element={
               <ProtectedRoute allowedRoles={['teacher', 'admin']}>
-                <TeacherDashboard fixedSubject="Physics" facultyName="Prof. R. C. Patil (RC Sir)" />
+                <TeacherDashboard fixedSubject="Physics" />
               </ProtectedRoute>
             }
           />
@@ -72,7 +87,7 @@ export default function App() {
             path="/teacher/chemistry"
             element={
               <ProtectedRoute allowedRoles={['teacher', 'admin']}>
-                <TeacherDashboard fixedSubject="Chemistry" facultyName="Dr. Sandeep Kulkarni" />
+                <TeacherDashboard fixedSubject="Chemistry" />
               </ProtectedRoute>
             }
           />
@@ -80,7 +95,7 @@ export default function App() {
             path="/teacher/mathematics"
             element={
               <ProtectedRoute allowedRoles={['teacher', 'admin']}>
-                <TeacherDashboard fixedSubject="Mathematics" facultyName="Prof. Vijay Chavan" />
+                <TeacherDashboard fixedSubject="Mathematics" />
               </ProtectedRoute>
             }
           />
@@ -88,20 +103,19 @@ export default function App() {
             path="/teacher/biology"
             element={
               <ProtectedRoute allowedRoles={['teacher', 'admin']}>
-                <TeacherDashboard fixedSubject="Biology" facultyName="Dr. Anjali Deshmukh" />
+                <TeacherDashboard fixedSubject="Biology" />
               </ProtectedRoute>
             }
           />
-
-          {/* Fallback teacher route */}
           <Route
             path="/teacher"
             element={
               <ProtectedRoute allowedRoles={['teacher', 'admin']}>
-                <TeacherDashboard fixedSubject="Physics" facultyName="Prof. R. C. Patil (RC Sir)" />
+                <TeacherDashboard fixedSubject="Physics" />
               </ProtectedRoute>
             }
           />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </AuthProvider>
     </Router>

@@ -1,6 +1,6 @@
 /**
  * consultationRoutes.js
- * Consultation inquiry routing.
+ * Consultation inquiry routing with follow-up updates & delete support.
  */
 
 const express = require('express');
@@ -9,17 +9,17 @@ const {
     createConsultation,
     getConsultations,
     updateConsultationStatus,
+    deleteConsultation,
     createConsultationSchema,
     updateStatusSchema,
 } = require('../controllers/consultationController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { protect, requirePermission } = require('../middleware/authMiddleware');
 const validate = require('../middleware/validate');
 
-// Public route: Submit inquiry (rate-limited via server.js limiter)
 router.post('/', validate(createConsultationSchema), createConsultation);
 
-// Protected routes: Front desk review
-router.get('/', protect, authorize('admin', 'reception'), getConsultations);
-router.patch('/:id', protect, authorize('admin', 'reception'), validate(updateStatusSchema), updateConsultationStatus);
+router.get('/', protect, requirePermission('can_manage_enquiries'), getConsultations);
+router.patch('/:id', protect, requirePermission('can_manage_enquiries'), validate(updateStatusSchema), updateConsultationStatus);
+router.delete('/:id', protect, requirePermission('can_manage_enquiries'), deleteConsultation);
 
 module.exports = router;

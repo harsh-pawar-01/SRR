@@ -79,10 +79,52 @@ export function AuthProvider({ children }) {
         };
     }, []);
 
-    const login = async (username, password) => {
-        const res = await api.post('/api/auth/login', { username, password });
-        if (res.success && res.data) {
+    // Proactive client-side JWT expiry watcher
+    useEffect(() => {
+        if (!token) return;
+        let timer;
+        try {
+            const payloadBase64 = token.split('.')[1];
+            if (payloadBase64) {
+                const payload = JSON.parse(atob(payloadBase64.replace(/-/g, '+').replace(/_/g, '/')));
+                if (payload?.exp) {
+                    const msLeft = payload.exp * 1000 - Date.now();
+                    if (msLeft <= 0) {
+                        localStorage.removeItem('srr_token');
+                        localStorage.removeItem('srr_user');
+                        setUser(null);
+                        setToken(null);
+                        navigate('/login?expired=1', { replace: true });
+                    } else if (msLeft < 2147483647) {
+                        timer = setTimeout(() => {
+                            localStorage.removeItem('srr_token');
+                            localStorage.removeItem('srr_user');
+                            setUser(null);
+                            setToken(null);
+                            navigate('/login?expired=1', { replace: true });
+                        }, msLeft);
+                    }
+                }
+            }
+        } catch {
+            // ignore malformed token; server verification handles it
+        }
+        return () => clearTimeout(timer);
+    }, [token, navigate]);
+
+    const login = async (username, password, expectedRole) => {
+        const normalizedRole = expectedRole === 'receptionist' ? 'reception' : expectedRole;
+        const res = await api.post('/api/auth/login', {
+            username,
+            password,
+            expectedRole: normalizedRole,
+        });
+        if (res.success && res.data?.token && res.data?.user) {
             const { token: newToken, user: userData } = res.data;
+            // Defense-in-depth client check: DB role must match the requested portal tab
+            if (userData.role !== normalizedRole) {
+                throw new Error('Account role does not match this login portal.');
+            }
             localStorage.setItem('srr_token', newToken);
             localStorage.setItem('srr_user', JSON.stringify(userData));
             setToken(newToken);
@@ -101,8 +143,17 @@ export function AuthProvider({ children }) {
         navigate('/', { replace: true });
     };
 
+    const updateAuthUser = (nextUser) => {
+        if (!nextUser) return;
+        setUser((prev) => {
+            const merged = { ...(prev || {}), ...nextUser };
+            localStorage.setItem('srr_user', JSON.stringify(merged));
+            return merged;
+        });
+    };
+
     return (
-        <AuthContext.Provider value={{ user, token, loading, isLoggingOut, login, logout }}>
+        <AuthContext.Provider value={{ user, token, loading, isLoggingOut, login, logout, updateAuthUser }}>
             {children}
         </AuthContext.Provider>
     );
