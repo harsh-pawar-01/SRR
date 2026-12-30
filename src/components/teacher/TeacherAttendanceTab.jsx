@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { CalendarCheck, Save, Loader2 } from 'lucide-react';
+import { CalendarCheck, Save, Loader2, Send } from 'lucide-react';
 import { api } from '../../api/client';
+import AbsentWhatsAppQueue from '../AbsentWhatsAppQueue';
 
 export default function TeacherAttendanceTab({ notify }) {
   const [batches, setBatches] = useState([]);
@@ -11,6 +12,7 @@ export default function TeacherAttendanceTab({ notify }) {
   const [attMap, setAttMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [waQueue, setWaQueue] = useState(null);
 
   const loadBatches = useCallback(async () => {
     try {
@@ -67,6 +69,8 @@ export default function TeacherAttendanceTab({ notify }) {
       if (res.success) {
         notify?.('success', res.message);
         setReason('');
+        const absents = students.filter((s) => (attMap[s.id]?.status || 'Present') === 'Absent');
+        setWaQueue({ date, absentStudents: absents });
       }
     } catch (err) {
       notify?.('error', err.message);
@@ -106,11 +110,30 @@ export default function TeacherAttendanceTab({ notify }) {
         </button>
       </div>
 
-      <div className="flex gap-4 text-xs font-bold">
-        <span className="text-emerald-600">Present: {counts.Present}</span>
-        <span className="text-rose-600">Absent: {counts.Absent}</span>
-        <span className="text-blue-600">Leave: {counts.Leave}</span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-4 text-xs font-bold">
+          <span className="text-emerald-600">Present: {counts.Present}</span>
+          <span className="text-rose-600">Absent: {counts.Absent}</span>
+          <span className="text-blue-600">Leave: {counts.Leave}</span>
+        </div>
+        {counts.Absent > 0 && (
+          <button
+            type="button"
+            onClick={() => setWaQueue({ date, absentStudents: students.filter((s) => (attMap[s.id]?.status || 'Present') === 'Absent') })}
+            className="px-3.5 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Send className="w-3.5 h-3.5" /> WhatsApp Alert Queue ({counts.Absent})
+          </button>
+        )}
       </div>
+
+      {waQueue && (
+        <AbsentWhatsAppQueue
+          absentStudents={waQueue.absentStudents}
+          date={waQueue.date}
+          onClose={() => setWaQueue(null)}
+        />
+      )}
 
       {loading ? (
         <div className="py-10 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-emerald-600" /></div>

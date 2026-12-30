@@ -172,12 +172,23 @@ export default function TeacherCommsTab({ initialSection = 'notices', user, noti
           <div className="space-y-3">
             {payroll.length === 0 ? <p className="text-sm text-slate-400 text-center py-8">No payroll records generated yet.</p> : payroll.map((p) => (
               <div key={p.id} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <div>
-                  <div className="flex items-center gap-2"><strong className="text-sm">{p.month_year}</strong><StatusBadge status={p.status} /></div>
-                  <p className="text-slate-500">Basic: ₹{Number(p.basic_salary).toLocaleString()} • Allowances: ₹{Number(p.allowances).toLocaleString()} • Deductions: ₹{Number(p.deductions).toLocaleString()}</p>
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <strong className="text-sm">{p.month_year}</strong>
+                    <StatusBadge status={p.status} />
+                    {Number(p.basic_salary || 0) <= 0 && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">Salary not set</span>
+                    )}
+                  </div>
+                  <p className="text-slate-500">Basic: ₹{Number(p.basic_salary || 0).toLocaleString()} • Allowances: ₹{Number(p.allowances || 0).toLocaleString()} • Deductions: ₹{Number(p.deductions || 0).toLocaleString()}</p>
+                  {p.status === 'Credited' && (
+                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                      Paid on {p.paid_date || '-'}{p.payment_method ? ` • ${p.payment_method}` : ''}{p.reference_id ? ` • Ref: ${p.reference_id}` : ''} (External payment)
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="text-base font-black text-emerald-700 dark:text-emerald-400">₹{Number(p.net_salary).toLocaleString()}</span>
+                  <span className="text-base font-black text-emerald-700 dark:text-emerald-400">₹{Number(p.net_salary || 0).toLocaleString()}</span>
                   <button onClick={() => exportSalarySlipPDF(p, user)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold flex items-center gap-1 cursor-pointer">
                     <FileText className="w-3.5 h-3.5" /> PDF Slip
                   </button>

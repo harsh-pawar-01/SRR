@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { attachStrictMonitors, assertNoUnexpectedErrors, injectAuth, loadState, waitSettled, apiCall } from './helpers/strict.js';
 
-const TABS = [
-  { id: 'student', route: '/student' },
-  { id: 'teacher', route: '/teacher/physics' },
-  { id: 'receptionist', route: '/receptionist' },
-  { id: 'admin', route: '/admin' },
+const PORTALS = [
+  { id: 'student', loginPath: '/login/student', route: '/student' },
+  { id: 'teacher', loginPath: '/login/teacher', route: '/teacher/physics' },
+  { id: 'reception', loginPath: '/login/reception', route: '/receptionist' },
+  { id: 'admin', loginPath: '/login/admin', route: '/admin' },
 ];
 
-test.describe('Authentication, 16-combo role login & direct access protection', () => {
+test.describe('Authentication, 16-combo separate login pages & direct access protection', () => {
   test('wrong password is rejected with no session created', async ({ page }) => {
     const { accounts } = loadState();
     const adminAcc = accounts.find((a) => a.role === 'admin');
@@ -17,7 +17,7 @@ test.describe('Authentication, 16-combo role login & direct access protection', 
       allowConsole: (txt) => /401|Unauthorized/i.test(txt),
     });
 
-    await page.goto('/login?role=admin', { waitUntil: 'domcontentloaded' });
+    await page.goto('/login/admin', { waitUntil: 'domcontentloaded' });
     await page.locator('input[type="text"]').fill(adminAcc.username);
     await page.locator('input[type="password"]').fill('DefinitelyWrong!99');
     await page.locator('button[type="submit"]').click();
@@ -26,11 +26,11 @@ test.describe('Authentication, 16-combo role login & direct access protection', 
     await expect(page.getByText(/Invalid username or password/i)).toBeVisible();
     const token = await page.evaluate(() => localStorage.getItem('srr_token'));
     expect(token).toBeNull();
-    expect(page.url()).toContain('/login');
+    expect(page.url()).toContain('/login/admin');
     assertNoUnexpectedErrors(mon);
   });
 
-  test('all 16 account × role-tab combinations allow only the 4 matching logins', async ({ page }) => {
+  test('all 16 account × separate login page combinations allow only the 4 matching logins', async ({ page }) => {
     const { accounts } = loadState();
     const mon = attachStrictMonitors(page, {
       allowHttp: (res) => res.url().includes('/api/auth/login') && res.status() === 403,
@@ -38,24 +38,51 @@ test.describe('Authentication, 16-combo role login & direct access protection', 
     });
 
     for (const acc of accounts) {
-      const matchTab = acc.role === 'reception' ? 'receptionist' : acc.role;
-      for (const tab of TABS) {
-        await page.goto(`/login?role=${tab.id}`, { waitUntil: 'domcontentloaded' });
+      for (const portal of PORTALS) {
+        await page.goto(portal.loginPath, { waitUntil: 'domcontentloaded' });
         await page.evaluate(() => localStorage.clear());
         await page.locator('input[type="text"]').fill(acc.username);
         await page.locator('input[type="password"]').fill(acc.password);
         await page.locator('button[type="submit"]').click();
-        if (tab.id === matchTab) {
-          await page.waitForURL(`**${tab.route}**`, { timeout: 10_000 });
+        if (portal.id === acc.role) {
+          await page.waitForURL(`**${portal.route}**`, { timeout: 10_000 });
           const token = await page.evaluate(() => localStorage.getItem('srr_token'));
-          expect(token, `${acc.role} on ${tab.id} must receive token`).toBeTruthy();
+          expect(token, `${acc.role} on ${portal.loginPath} must receive token`).toBeTruthy();
         } else {
           await expect(page.getByText(/Access denied/i)).toBeVisible({ timeout: 10_000 });
           const token = await page.evaluate(() => localStorage.getItem('srr_token'));
-          expect(token, `${acc.role} on ${tab.id} must NOT receive token`).toBeNull();
-          expect(page.url(), `${acc.role} on ${tab.id} must stay on /login`).toContain('/login');
+          expect(token, `${acc.role} on ${portal.loginPath} must NOT receive token`).toBeNull();
+          expect(page.url(), `${acc.role} on ${portal.loginPath} must stay on ${portal.loginPath}`).toContain(portal.loginPath);
         }
       }
+    }
+
+    assertNoUnexpectedErrors(mon);
+  });
+
+  test('logout and unauthenticated protected-route redirects land on the matching login page', async ({ page }) => {
+    const mon = attachStrictMonitors(page);
+
+    for (const portal of PORTALS) {
+      // Unauthenticated protected route -> matching /login/<role>
+      await page.goto(portal.loginPath, { waitUntil: 'domcontentloaded' });
+      await page.evaluate(() => localStorage.clear());
+      await page.goto(portal.route, { waitUntil: 'domcontentloaded' });
+      await page.waitForURL(`**${portal.loginPath}**`, { timeout: 10_000 });
+      expect(page.url()).toContain(portal.loginPath);
+
+      // Authenticated logout -> matching /login/<role>
+      await injectAuth(page, portal.id);
+      await page.goto(portal.route, { waitUntil: 'domcontentloaded' });
+      await waitSettled(page, 400);
+      await page.getByRole('button', { name: /Logout/i }).click();
+      await page.waitForURL(`**${portal.loginPath}**`, { timeout: 10_000 });
+      expect(page.url()).toContain(portal.loginPath);
+
+      // Forgot Password link carries ?role=<role> and points back to matching /login/<role>
+      await page.locator(`a[href="/forgot-password?role=${portal.id}"]`).click();
+      await page.waitForURL(`**/forgot-password?role=${portal.id}**`, { timeout: 10_000 });
+      await expect(page.locator(`a[href="${portal.loginPath}"]`)).toBeVisible();
     }
 
     assertNoUnexpectedErrors(mon);

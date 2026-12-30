@@ -19,14 +19,14 @@ function saveRunData(patch) {
   fs.writeFileSync(p, JSON.stringify({ ...cur, ...patch }, null, 2));
 }
 
-test.describe('Reception dashboard — all 7 tabs, conversion, fees, visitors & complaints', () => {
-  test('all 7 Reception tabs load with zero console/API/schema errors', async ({ page }) => {
+test.describe('Reception dashboard — all 8 tabs, conversion, fees, visitors & complaints', () => {
+  test('all 8 Reception tabs load with zero console/API/schema errors', async ({ page }) => {
     const mon = attachStrictMonitors(page);
     await injectAuth(page, 'reception');
     await page.goto('/receptionist', { waitUntil: 'domcontentloaded' });
     await waitSettled(page, 600);
 
-    const tabs = ['Dashboard', 'New Admission', 'Enquiries', 'Fee Desk', 'Students & ID Cards', 'Attendance', 'Visitors / Complaints'];
+    const tabs = ['Dashboard', 'New Admission', 'Enquiries', 'Fee Desk', 'Students & ID Cards', 'Attendance', 'Visitors / Complaints', 'Salary & Slips'];
     for (const tab of tabs) {
       await page.getByRole('button', { name: tab, exact: true }).click();
       await waitSettled(page, 500);

@@ -40,6 +40,11 @@ exports.upsertPayrollSchema = z.object({
         deductions: z.coerce.number().min(0).default(0),
         status: z.enum(['Pending', 'Credited']).default('Pending'),
         paid_date: z.string().optional().nullable(),
+        payment_method: z
+            .enum(['Bank Transfer', 'UPI', 'Cash', 'Cheque', 'Other'])
+            .optional()
+            .nullable()
+            .or(z.literal('')),
         reference_id: z.string().optional().nullable(),
         notes: z.string().optional().nullable(),
     }),
@@ -144,7 +149,7 @@ exports.getPayroll = async (req, res, next) => {
             .from('staff_payroll')
             .select(`
                 *,
-                users!staff_payroll_user_id_fkey (id, name, username, role, subject, phone, monthly_salary, shift)
+                users!staff_payroll_user_id_fkey (id, name, username, role, subject, phone, monthly_salary, default_allowances, default_deductions, shift)
             `)
             .order('created_at', { ascending: false });
 
@@ -158,8 +163,11 @@ exports.getPayroll = async (req, res, next) => {
         if (error) return res.status(500).json({ success: false, message: error.message });
 
         let list = data || [];
-        if (req.user.role === 'admin' && role && role !== 'All') {
-            list = list.filter((item) => item.users?.role === role);
+        if (req.user.role === 'admin') {
+            list = list.filter((item) => item.users?.role === 'teacher' || item.users?.role === 'reception');
+            if (role && role !== 'All') {
+                list = list.filter((item) => item.users?.role === role);
+            }
         }
 
         return res.status(200).json({ success: true, count: list.length, data: list });
@@ -171,44 +179,115 @@ exports.getPayroll = async (req, res, next) => {
 exports.generateMonthPayroll = async (req, res, next) => {
     try {
         const { month_year } = req.body;
-        if (!month_year) {
+        if (!month_year || !String(month_year).trim()) {
             return res.status(400).json({ success: false, message: 'month_year is required' });
         }
+        const cleanMonth = String(month_year).trim();
 
-        const { data: staffUsers, error: uErr } = await supabase
-            .from('users')
-            .select('id, monthly_salary, role')
-            .in('role', ['teacher', 'reception'])
-            .eq('is_active', true);
+        const [{ data: staffUsers, error: uErr }, { data: existingRows, error: eErr }] = await Promise.all([
+            supabase
+                .from('users')
+                .select('id, name, role, monthly_salary, default_allowances, default_deductions')
+                .in('role', ['teacher', 'reception'])
+                .eq('is_active', true),
+            supabase
+                .from('staff_payroll')
+                .select('id, user_id, status')
+                .eq('month_year', cleanMonth),
+        ]);
 
         if (uErr) return res.status(500).json({ success: false, message: uErr.message });
+        if (eErr) return res.status(500).json({ success: false, message: eErr.message });
 
-        const rows = (staffUsers || []).map((u) => ({
-            user_id: u.id,
-            month_year,
-            basic_salary: Number(u.monthly_salary || 0),
-            allowances: 0,
-            deductions: 0,
-            net_salary: Number(u.monthly_salary || 0),
-            status: 'Pending',
-            updated_by: req.user.id,
-        }));
-
-        if (rows.length === 0) {
-            return res.status(200).json({ success: true, message: 'No active staff accounts found', data: [] });
+        if (!staffUsers || staffUsers.length === 0) {
+            return res.status(200).json({
+                success: true,
+                message: 'No active teacher or receptionist accounts found',
+                data: [],
+                summary: { created: 0, updatedPending: 0, skippedCredited: 0, missingSalary: [] },
+            });
         }
 
-        const { data, error } = await supabase
-            .from('staff_payroll')
-            .upsert(rows, { onConflict: 'user_id, month_year', ignoreDuplicates: true })
-            .select('*');
+        const existingMap = new Map((existingRows || []).map((r) => [r.user_id, r]));
+        const toInsert = [];
+        const toUpdatePending = [];
+        let skippedCredited = 0;
+        const missingSalary = [];
+        const now = new Date().toISOString();
 
-        if (error) return res.status(400).json({ success: false, message: error.message });
-        await logActivity(req, 'PAYROLL_GENERATED', 'staff_payroll', null, { month_year, count: rows.length });
-        return res.status(201).json({
+        for (const u of staffUsers) {
+            const basic = Number(u.monthly_salary || 0);
+            const allowances = Number(u.default_allowances || 0);
+            const deductions = Number(u.default_deductions || 0);
+            const net = Math.max(0, basic + allowances - deductions);
+
+            if (basic <= 0) missingSalary.push(u.name);
+
+            const prev = existingMap.get(u.id);
+            if (prev?.status === 'Credited') {
+                // Credited entries are permanently locked and never changed on regenerate
+                skippedCredited++;
+                continue;
+            }
+            if (prev) {
+                toUpdatePending.push({
+                    id: prev.id,
+                    basic_salary: basic,
+                    allowances,
+                    deductions,
+                    net_salary: net,
+                    updated_by: req.user.id,
+                    updated_at: now,
+                });
+            } else {
+                toInsert.push({
+                    user_id: u.id,
+                    month_year: cleanMonth,
+                    basic_salary: basic,
+                    allowances,
+                    deductions,
+                    net_salary: net,
+                    status: 'Pending',
+                    updated_by: req.user.id,
+                });
+            }
+        }
+
+        if (toInsert.length > 0) {
+            const { error: insErr } = await supabase.from('staff_payroll').insert(toInsert);
+            if (insErr) return res.status(400).json({ success: false, message: insErr.message });
+        }
+
+        for (const upd of toUpdatePending) {
+            const { id, ...fields } = upd;
+            const { error: updErr } = await supabase.from('staff_payroll').update(fields).eq('id', id).eq('status', 'Pending');
+            if (updErr) return res.status(400).json({ success: false, message: updErr.message });
+        }
+
+        const { data: finalRows } = await supabase
+            .from('staff_payroll')
+            .select('*, users!staff_payroll_user_id_fkey (id, name, username, role, subject, phone, monthly_salary, default_allowances, default_deductions, shift)')
+            .eq('month_year', cleanMonth);
+
+        const summary = {
+            created: toInsert.length,
+            updatedPending: toUpdatePending.length,
+            skippedCredited,
+            missingSalary,
+        };
+
+        await logActivity(req, 'PAYROLL_GENERATED', 'staff_payroll', null, { month_year: cleanMonth, ...summary });
+
+        const warnNote =
+            missingSalary.length > 0
+                ? ` Warning: Salary not set for ${missingSalary.join(', ')}.`
+                : '';
+
+        return res.status(200).json({
             success: true,
-            message: `Generated payroll entries for ${month_year}`,
-            data: data || [],
+            message: `Payroll synced for ${cleanMonth}: ${summary.created} created, ${summary.updatedPending} pending updated, ${summary.skippedCredited} credited unchanged.${warnNote}`,
+            data: finalRows || [],
+            summary,
         });
     } catch (err) {
         next(err);
@@ -217,7 +296,51 @@ exports.generateMonthPayroll = async (req, res, next) => {
 
 exports.upsertPayroll = async (req, res, next) => {
     try {
-        const { user_id, month_year, basic_salary, allowances, deductions, status, paid_date, reference_id, notes } = req.body;
+        const {
+            user_id,
+            month_year,
+            basic_salary,
+            allowances,
+            deductions,
+            status,
+            paid_date,
+            payment_method,
+            reference_id,
+            notes,
+        } = req.body;
+
+        const cleanMonth = String(month_year).trim();
+
+        // Hard lock: Credited payroll entries can never be changed or reverted
+        const { data: existing } = await supabase
+            .from('staff_payroll')
+            .select('id, status')
+            .eq('user_id', user_id)
+            .eq('month_year', cleanMonth)
+            .maybeSingle();
+
+        if (existing?.status === 'Credited') {
+            return res.status(409).json({
+                success: false,
+                message: 'Credited payroll entries are locked and cannot be modified.',
+            });
+        }
+
+        if (status === 'Credited') {
+            if (!payment_method) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Payment method is required when marking a salary as Credited.',
+                });
+            }
+            if (!reference_id || !String(reference_id).trim()) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Payment reference is required when marking a salary as Credited.',
+                });
+            }
+        }
+
         const net = Math.max(0, Number(basic_salary) + Number(allowances) - Number(deductions));
         const finalPaidDate =
             status === 'Credited' ? paid_date || new Date().toISOString().split('T')[0] : null;
@@ -227,14 +350,15 @@ exports.upsertPayroll = async (req, res, next) => {
             .upsert(
                 {
                     user_id,
-                    month_year,
-                    basic_salary,
-                    allowances,
-                    deductions,
+                    month_year: cleanMonth,
+                    basic_salary: Number(basic_salary),
+                    allowances: Number(allowances),
+                    deductions: Number(deductions),
                     net_salary: net,
                     status,
                     paid_date: finalPaidDate,
-                    reference_id: reference_id || null,
+                    payment_method: status === 'Credited' ? payment_method : null,
+                    reference_id: status === 'Credited' ? String(reference_id).trim() : null,
                     notes: notes || null,
                     updated_by: req.user.id,
                     updated_at: new Date().toISOString(),
@@ -245,8 +369,19 @@ exports.upsertPayroll = async (req, res, next) => {
             .single();
 
         if (error) return res.status(400).json({ success: false, message: error.message });
-        await logActivity(req, 'PAYROLL_UPDATED', 'staff_payroll', data.id, { user_id, month_year, status, net });
-        return res.status(200).json({ success: true, message: 'Payroll record saved', data });
+        await logActivity(req, status === 'Credited' ? 'PAYROLL_CREDITED' : 'PAYROLL_UPDATED', 'staff_payroll', data.id, {
+            user_id,
+            month_year: cleanMonth,
+            status,
+            net,
+            payment_method: data.payment_method,
+            reference_id: data.reference_id,
+        });
+        return res.status(200).json({
+            success: true,
+            message: status === 'Credited' ? 'External payment recorded & entry locked as Credited.' : 'Payroll amounts updated.',
+            data,
+        });
     } catch (err) {
         next(err);
     }

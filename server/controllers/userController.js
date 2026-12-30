@@ -25,7 +25,7 @@ const PERMISSIONS_SCHEMA = z.object({
 });
 
 const USER_SELECT_FIELDS =
-    'id, username, name, role, subject, phone, email, is_active, is_archived, qualification, address, shift, monthly_salary, permissions, photo_path, created_at, updated_at';
+    'id, username, name, role, subject, phone, email, is_active, is_archived, qualification, address, shift, monthly_salary, default_allowances, default_deductions, permissions, photo_path, created_at, updated_at';
 
 // Schema for creating staff user
 exports.createUserSchema = z.object({
@@ -44,6 +44,8 @@ exports.createUserSchema = z.object({
             address: z.string().optional().nullable(),
             shift: z.string().optional().nullable(),
             monthly_salary: z.coerce.number().min(0).optional(),
+            default_allowances: z.coerce.number().min(0).optional(),
+            default_deductions: z.coerce.number().min(0).optional(),
             permissions: PERMISSIONS_SCHEMA.optional(),
         })
         .refine(
@@ -64,13 +66,16 @@ exports.createUserSchema = z.object({
 exports.updateUserSchema = z.object({
     body: z.object({
         name: z.string().min(2).trim().optional(),
-        subject: z.string().min(1).trim().optional().nullable(),
+        subject: z.string().trim().optional().nullable().or(z.literal('')),
         phone: z.string().min(7).trim().optional(),
         email: z.string().email().optional().nullable().or(z.literal('')),
         qualification: z.string().optional().nullable(),
         address: z.string().optional().nullable(),
         shift: z.string().optional().nullable(),
         monthly_salary: z.coerce.number().min(0).optional(),
+        default_allowances: z.coerce.number().min(0).optional(),
+        default_deductions: z.coerce.number().min(0).optional(),
+        sync_month_year: z.string().trim().optional(),
         permissions: PERMISSIONS_SCHEMA.optional(),
         is_active: z.boolean().optional(),
         password: z.string().min(6).optional(),
@@ -103,7 +108,9 @@ exports.getUsers = async (req, res, next) => {
             .select(USER_SELECT_FIELDS)
             .order('created_at', { ascending: false });
 
-        if (role && role !== 'all') {
+        if (role === 'staff') {
+            query = query.in('role', ['teacher', 'reception']);
+        } else if (role && role !== 'all') {
             query = query.eq('role', role);
         }
         if (is_active !== undefined && is_active !== '' && is_active !== 'all') {
@@ -169,8 +176,21 @@ exports.createUser = async (req, res, next) => {
             address,
             shift,
             monthly_salary,
+            default_allowances,
+            default_deductions,
             permissions,
         } = req.body;
+
+        const hasSalaryFields =
+            monthly_salary !== undefined ||
+            default_allowances !== undefined ||
+            default_deductions !== undefined;
+        if (hasSalaryFields && role !== 'teacher' && role !== 'reception') {
+            return res.status(400).json({
+                success: false,
+                message: 'Salary fields are only allowed for teacher and receptionist accounts',
+            });
+        }
 
         const { data: existingUser } = await supabase
             .from('users')
@@ -207,6 +227,8 @@ exports.createUser = async (req, res, next) => {
                 address: address ? address.trim() : null,
                 shift: shift ? shift.trim() : null,
                 monthly_salary: Number(monthly_salary) || 0,
+                default_allowances: Number(default_allowances) || 0,
+                default_deductions: Number(default_deductions) || 0,
                 permissions: mergedPermissions,
                 is_active: true,
                 is_archived: false,
@@ -260,18 +282,45 @@ exports.updateUser = async (req, res, next) => {
             });
         }
 
+        const salaryFieldsSent =
+            req.body.monthly_salary !== undefined ||
+            req.body.default_allowances !== undefined ||
+            req.body.default_deductions !== undefined;
+        const isStaffSalaryRole = existing.role === 'teacher' || existing.role === 'reception';
+
+        if (salaryFieldsSent && !isStaffSalaryRole) {
+            return res.status(400).json({
+                success: false,
+                message: 'Salary fields are only allowed for teacher and receptionist accounts',
+            });
+        }
+
         const updates = { updated_at: new Date().toISOString() };
-        const fields = ['name', 'subject', 'phone', 'qualification', 'address', 'shift', 'is_active'];
+        const fields = ['name', 'phone', 'qualification', 'address', 'shift', 'is_active'];
         for (const f of fields) {
             if (req.body[f] !== undefined) {
                 updates[f] = typeof req.body[f] === 'string' ? req.body[f].trim() : req.body[f];
             }
         }
+        if (req.body.subject !== undefined) {
+            updates.subject =
+                existing.role === 'teacher'
+                    ? (req.body.subject && req.body.subject.trim() ? req.body.subject.trim() : null)
+                    : null;
+        }
         if (req.body.email !== undefined) {
             updates.email = req.body.email ? req.body.email.trim() : null;
         }
-        if (req.body.monthly_salary !== undefined) {
-            updates.monthly_salary = Number(req.body.monthly_salary) || 0;
+        if (isStaffSalaryRole) {
+            if (req.body.monthly_salary !== undefined) {
+                updates.monthly_salary = Number(req.body.monthly_salary) || 0;
+            }
+            if (req.body.default_allowances !== undefined) {
+                updates.default_allowances = Number(req.body.default_allowances) || 0;
+            }
+            if (req.body.default_deductions !== undefined) {
+                updates.default_deductions = Number(req.body.default_deductions) || 0;
+            }
         }
         if (req.body.permissions && existing.role === 'reception') {
             updates.permissions = {
@@ -296,6 +345,46 @@ exports.updateUser = async (req, res, next) => {
             return res.status(400).json({ success: false, message: error.message });
         }
 
+        // Automatically sync Pending payroll entries for the current month (and viewed payroll month if provided).
+        // Credited entries are permanently locked and never changed.
+        let syncedPayrollCount = 0;
+        let payrollSyncError = null;
+        if (salaryFieldsSent && isStaffSalaryRole && updatedUser) {
+            const currentMonth = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            const targetMonths = [
+                ...new Set(
+                    [currentMonth, req.body.sync_month_year?.trim()].filter(Boolean)
+                ),
+            ];
+            const basic = Number(updatedUser.monthly_salary || 0);
+            const allowances = Number(updatedUser.default_allowances || 0);
+            const deductions = Number(updatedUser.default_deductions || 0);
+            const net = Math.max(0, basic + allowances - deductions);
+
+            for (const monthYear of targetMonths) {
+                const { data: syncedRows, error: syncErr } = await supabase
+                    .from('staff_payroll')
+                    .update({
+                        basic_salary: basic,
+                        allowances,
+                        deductions,
+                        net_salary: net,
+                        updated_by: req.user.id,
+                        updated_at: new Date().toISOString(),
+                    })
+                    .eq('user_id', id)
+                    .eq('month_year', monthYear)
+                    .eq('status', 'Pending')
+                    .select('id');
+
+                if (syncErr) {
+                    payrollSyncError = syncErr.message;
+                } else {
+                    syncedPayrollCount += (syncedRows || []).length;
+                }
+            }
+        }
+
         const actionType =
             req.body.is_active === false
                 ? 'USER_DEACTIVATED'
@@ -308,12 +397,21 @@ exports.updateUser = async (req, res, next) => {
         await logActivity(req, actionType, 'user', id, {
             username: existing.username,
             changedFields: Object.keys(req.body),
+            syncedPayrollCount,
         });
+
+        const baseMsg =
+            syncedPayrollCount > 0
+                ? `User updated and ${syncedPayrollCount} pending payroll entry(ies) synced.`
+                : 'User updated successfully.';
 
         return res.status(200).json({
             success: true,
-            message: 'User updated successfully',
+            message: payrollSyncError
+                ? `${baseMsg} (Payroll sync warning: ${payrollSyncError})`
+                : baseMsg,
             data: updatedUser,
+            syncedPayrollCount,
         });
     } catch (err) {
         next(err);

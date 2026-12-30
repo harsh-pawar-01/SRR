@@ -92,7 +92,12 @@ export async function injectAuth(page, role) {
   const token = tokens[role];
   const user = users[role];
   if (!token || !user) throw new Error(`Missing test auth for role: ${role}`);
-  await page.goto('/login', { waitUntil: 'domcontentloaded' });
+  const loginPath =
+    role === 'admin' ? '/login/admin' :
+    role === 'teacher' ? '/login/teacher' :
+    (role === 'reception' || role === 'receptionist') ? '/login/reception' :
+    '/login/student';
+  await page.goto(loginPath, { waitUntil: 'domcontentloaded' });
   await page.evaluate(
     ([t, u]) => {
       localStorage.setItem('srr_token', t);

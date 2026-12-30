@@ -9,6 +9,13 @@ import { api } from '../api/client';
 
 const AuthContext = createContext(null);
 
+export function getLoginPathForRole(role) {
+    if (role === 'admin') return '/login/admin';
+    if (role === 'teacher') return '/login/teacher';
+    if (role === 'reception' || role === 'receptionist') return '/login/reception';
+    return '/login/student';
+}
+
 export function AuthProvider({ children }) {
     const navigate = useNavigate();
     const location = useLocation();
@@ -24,9 +31,9 @@ export function AuthProvider({ children }) {
     const [loading, setLoading] = useState(true);
     const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-    // Reset logout flag once navigation to home has settled
+    // Reset logout flag once navigation to login or home has settled
     useEffect(() => {
-        if (isLoggingOut && location.pathname === '/') {
+        if (isLoggingOut && (location.pathname === '/' || location.pathname.startsWith('/login'))) {
             setIsLoggingOut(false);
         }
     }, [location.pathname, isLoggingOut]);
@@ -89,20 +96,18 @@ export function AuthProvider({ children }) {
                 const payload = JSON.parse(atob(payloadBase64.replace(/-/g, '+').replace(/_/g, '/')));
                 if (payload?.exp) {
                     const msLeft = payload.exp * 1000 - Date.now();
-                    if (msLeft <= 0) {
+                    const redirectExpired = () => {
+                        const targetRole = payload.role || user?.role;
                         localStorage.removeItem('srr_token');
                         localStorage.removeItem('srr_user');
                         setUser(null);
                         setToken(null);
-                        navigate('/login?expired=1', { replace: true });
+                        navigate(`${getLoginPathForRole(targetRole)}?expired=1`, { replace: true });
+                    };
+                    if (msLeft <= 0) {
+                        redirectExpired();
                     } else if (msLeft < 2147483647) {
-                        timer = setTimeout(() => {
-                            localStorage.removeItem('srr_token');
-                            localStorage.removeItem('srr_user');
-                            setUser(null);
-                            setToken(null);
-                            navigate('/login?expired=1', { replace: true });
-                        }, msLeft);
+                        timer = setTimeout(redirectExpired, msLeft);
                     }
                 }
             }
@@ -135,12 +140,13 @@ export function AuthProvider({ children }) {
     };
 
     const logout = () => {
+        const targetLogin = getLoginPathForRole(user?.role);
         setIsLoggingOut(true);
         localStorage.removeItem('srr_token');
         localStorage.removeItem('srr_user');
         setUser(null);
         setToken(null);
-        navigate('/', { replace: true });
+        navigate(targetLogin, { replace: true });
     };
 
     const updateAuthUser = (nextUser) => {
@@ -191,7 +197,12 @@ export function ProtectedRoute({ children, allowedRoles = [] }) {
     }
 
     if (!user) {
-        return <Navigate to="/login" state={{ from: location }} replace />;
+        let targetRole = allowedRoles[0] || 'student';
+        if (location.pathname.startsWith('/admin')) targetRole = 'admin';
+        else if (location.pathname.startsWith('/teacher')) targetRole = 'teacher';
+        else if (location.pathname.startsWith('/receptionist')) targetRole = 'reception';
+        else if (location.pathname.startsWith('/student')) targetRole = 'student';
+        return <Navigate to={getLoginPathForRole(targetRole)} state={{ from: location }} replace />;
     }
 
     // Role check:

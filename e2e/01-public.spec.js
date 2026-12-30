@@ -12,7 +12,7 @@ function saveRunData(patch) {
 test.describe('Public pages & form validation', () => {
   test('all public routes render cleanly on desktop and mobile with 0 errors', async ({ page }) => {
     const mon = attachStrictMonitors(page);
-    const routes = ['/', '/about', '/courses', '/faculty', '/gallery', '/testimonials', '/contact', '/admissions', '/halloffame', '/forgot-password', '/login'];
+    const routes = ['/', '/about', '/courses', '/faculty', '/gallery', '/testimonials', '/contact', '/admissions', '/halloffame', '/forgot-password', '/login/student', '/login/teacher', '/login/reception', '/login/admin'];
 
     for (const r of routes) {
       await page.goto(r, { waitUntil: 'domcontentloaded' });
@@ -35,7 +35,7 @@ test.describe('Public pages & form validation', () => {
 
     // Mobile viewport check
     await page.setViewportSize({ width: 375, height: 812 });
-    for (const r of ['/', '/courses', '/admissions', '/contact', '/login']) {
+    for (const r of ['/', '/courses', '/admissions', '/contact', '/login/student', '/login/teacher', '/login/reception', '/login/admin']) {
       await page.goto(r, { waitUntil: 'domcontentloaded' });
       await waitSettled(page, 250);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
@@ -99,9 +99,66 @@ test.describe('Public pages & form validation', () => {
     assertNoUnexpectedErrors(mon);
   });
 
+  test('public site links student/teacher/reception/admin login and login pages have no role tabs', async ({ page }) => {
+    const mon = attachStrictMonitors(page);
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await waitSettled(page, 250);
+    await expect(page.locator('a[href="/login/student"]').first()).toBeVisible();
+    await expect(page.locator('footer a[href="/login/teacher"]')).toBeVisible();
+    await expect(page.locator('footer a[href="/login/reception"]')).toBeVisible();
+
+    // Verify staff logo dropdown offers Teacher, Reception, and Admin Login (with subtitle) in order
+    await page.locator('nav button[title*="Staff Portals" i]').click();
+    await waitSettled(page, 200);
+    const staffButtons = page.locator('nav').getByRole('button').filter({ hasText: /(Teacher|Reception|Admin) Login/i });
+    await expect(staffButtons).toHaveCount(3);
+    await expect(staffButtons.nth(0)).toContainText('Teacher Login');
+    await expect(staffButtons.nth(1)).toContainText('Reception Login');
+    await expect(staffButtons.nth(2)).toContainText('Admin Login');
+    await expect(staffButtons.nth(2)).toContainText('Director & Management');
+
+    // Clicking Admin Login navigates to /login/admin
+    await staffButtons.nth(2).click();
+    await page.waitForURL('**/login/admin', { timeout: 5_000 });
+    await expect(page.getByRole('heading', { name: /Admin Sign In/i })).toBeVisible();
+
+    // Mobile menu also includes Admin Login linking to /login/admin
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await waitSettled(page, 250);
+    await page.locator('nav button.xl\\:hidden').click();
+    await waitSettled(page, 200);
+    await expect(page.locator('a[href="/login/admin"]', { hasText: 'Admin Login' })).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Verify each separate login page has NO role tabs
+    for (const lp of [
+      { url: '/login/student', heading: /Student Sign In/i },
+      { url: '/login/teacher', heading: /Teacher Sign In/i },
+      { url: '/login/reception', heading: /Receptionist Sign In/i },
+      { url: '/login/admin', heading: /Admin Sign In/i },
+    ]) {
+      await page.goto(lp.url, { waitUntil: 'domcontentloaded' });
+      await waitSettled(page, 200);
+      await expect(page.getByRole('heading', { name: lp.heading })).toBeVisible();
+      // Confirm no role switcher buttons/tabs exist inside main card
+      const roleSwitchButtons = page.locator('main button').filter({ hasText: /^(Student|Teacher|Receptionist|Reception|Admin)$/i });
+      await expect(roleSwitchButtons, `${lp.url} must have NO role tabs`).toHaveCount(0);
+    }
+
+    // Legacy /login?role=... redirects to dedicated page
+    await page.goto('/login?role=teacher&expired=1', { waitUntil: 'domcontentloaded' });
+    await page.waitForURL('**/login/teacher?expired=1', { timeout: 5_000 });
+    await expect(page.getByText(/session has expired/i)).toBeVisible();
+
+    assertNoUnexpectedErrors(mon);
+  });
+
   test('forgot password tab validates mismatch and login expired banner works', async ({ page }) => {
     const mon = attachStrictMonitors(page);
-    await page.goto('/forgot-password', { waitUntil: 'domcontentloaded' });
+    await page.goto('/forgot-password?role=teacher', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('a[href="/login/teacher"]')).toBeVisible();
     await page.getByRole('button', { name: 'Have a Token' }).click();
     await page.getByPlaceholder('Paste reset token').fill('a'.repeat(24));
     const pwInputs = page.locator('input[type="password"]');
@@ -110,7 +167,7 @@ test.describe('Public pages & form validation', () => {
     await page.getByRole('button', { name: /Reset Password/i }).click();
     await expect(page.getByText(/Passwords do not match/i)).toBeVisible();
 
-    await page.goto('/login?expired=1', { waitUntil: 'domcontentloaded' });
+    await page.goto('/login/student?expired=1', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText(/session has expired/i)).toBeVisible();
     assertNoUnexpectedErrors(mon);
   });

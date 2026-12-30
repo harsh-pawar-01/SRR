@@ -84,17 +84,17 @@ export default function PublicLayout({ children }) {
                 <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Staff Portals</span>
                 <span className="text-[9px] bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">Authorized</span>
               </div>
-              <button onClick={() => { setIsStaffMenuOpen(false); navigate('/login?type=staff&role=teacher'); }} className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-slate-800 flex items-center gap-3 cursor-pointer">
+              <button onClick={() => { setIsStaffMenuOpen(false); navigate('/login/teacher'); }} className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-slate-800 flex items-center gap-3 cursor-pointer">
                 <div className="p-1.5 bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 rounded-lg"><Briefcase className="w-4 h-4" /></div>
-                <div><p className="font-bold">Teachers Login</p><p className="text-[10px] text-slate-400 font-normal">Batches, Attendance & Marks</p></div>
+                <div><p className="font-bold">Teacher Login</p><p className="text-[10px] text-slate-400 font-normal">Batches, Attendance & Marks</p></div>
               </button>
-              <button onClick={() => { setIsStaffMenuOpen(false); navigate('/login?type=staff&role=receptionist'); }} className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-slate-800 flex items-center gap-3 cursor-pointer">
+              <button onClick={() => { setIsStaffMenuOpen(false); navigate('/login/reception'); }} className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-slate-800 flex items-center gap-3 cursor-pointer">
                 <div className="p-1.5 bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 rounded-lg"><UserCheck className="w-4 h-4" /></div>
-                <div><p className="font-bold">Receptionist Login</p><p className="text-[10px] text-slate-400 font-normal">Admissions & Office Desk</p></div>
+                <div><p className="font-bold">Reception Login</p><p className="text-[10px] text-slate-400 font-normal">Admissions & Office Desk</p></div>
               </button>
-              <button onClick={() => { setIsStaffMenuOpen(false); navigate('/login?type=staff&role=admin'); }} className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-slate-800 flex items-center gap-3 cursor-pointer border-t border-slate-100 dark:border-slate-800">
+              <button onClick={() => { setIsStaffMenuOpen(false); navigate('/login/admin'); }} className="w-full px-4 py-2.5 text-left text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-slate-800 flex items-center gap-3 cursor-pointer">
                 <div className="p-1.5 bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 rounded-lg"><Lock className="w-4 h-4" /></div>
-                <div><p className="font-bold">Admin Login</p><p className="text-[10px] text-slate-400 font-normal">Director & Full Management</p></div>
+                <div><p className="font-bold">Admin Login</p><p className="text-[10px] text-slate-400 font-normal">Director &amp; Management</p></div>
               </button>
             </div>
           )}
@@ -110,7 +110,7 @@ export default function PublicLayout({ children }) {
 
         <div className="flex items-center gap-2.5">
           <ThemeToggle />
-          <Link to="/login?type=student" className="hidden sm:flex px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition shadow-md shadow-emerald-600/20 items-center gap-2">
+          <Link to="/login/student" className="hidden sm:flex px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition shadow-md shadow-emerald-600/20 items-center gap-2">
             <span>Student Login</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
@@ -126,7 +126,10 @@ export default function PublicLayout({ children }) {
             <Link key={l.to} to={l.to} onClick={() => setMobileOpen(false)} className="block py-2 hover:text-emerald-600">{l.label}</Link>
           ))}
           <Link to="/admissions" onClick={() => setMobileOpen(false)} className="block py-2 text-emerald-600">Admissions Inquiry</Link>
-          <Link to="/login?type=student" onClick={() => setMobileOpen(false)} className="block py-2 text-emerald-700 font-bold">Student Login &rarr;</Link>
+          <Link to="/login/student" onClick={() => setMobileOpen(false)} className="block py-2 text-emerald-700 font-bold">Student Login &rarr;</Link>
+          <Link to="/login/teacher" onClick={() => setMobileOpen(false)} className="block py-2 text-slate-700 dark:text-slate-200 font-semibold">Teacher Login</Link>
+          <Link to="/login/reception" onClick={() => setMobileOpen(false)} className="block py-2 text-slate-700 dark:text-slate-200 font-semibold">Reception Login</Link>
+          <Link to="/login/admin" onClick={() => setMobileOpen(false)} className="block py-2 text-slate-700 dark:text-slate-200 font-semibold">Admin Login</Link>
         </div>
       )}
 
@@ -141,7 +144,9 @@ export default function PublicLayout({ children }) {
             <Link to="/faculty" className="hover:text-white transition">Faculty</Link>
             <Link to="/admissions" className="hover:text-white transition">Admissions</Link>
             <Link to="/contact" className="hover:text-white transition">Contact</Link>
-            <Link to="/login?type=student" className="hover:text-white transition font-bold text-emerald-400">Student Login</Link>
+            <Link to="/login/student" className="hover:text-white transition font-bold text-emerald-400">Student Login</Link>
+            <Link to="/login/teacher" className="hover:text-white transition font-semibold">Teacher Login</Link>
+            <Link to="/login/reception" className="hover:text-white transition font-semibold">Reception Login</Link>
           </div>
         </div>
       </footer>

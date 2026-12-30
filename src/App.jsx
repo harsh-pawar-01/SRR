@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
 import { AuthProvider, ProtectedRoute } from './context/AuthContext';
 
 // Public Pages
@@ -22,6 +22,20 @@ import TeacherDashboard from './pages/teacher/TeacherDashboard';
 import ReceptionDashboard from './pages/receptionist/ReceptionDashboard';
 import AdminDashboard from './pages/admin/AdminDashboard';
 
+function LegacyLoginRedirect() {
+  const [searchParams] = useSearchParams();
+  const roleParam = searchParams.get('role');
+  const expired = searchParams.get('expired') === '1' ? '?expired=1' : '';
+  const map = {
+    student: '/login/student',
+    teacher: '/login/teacher',
+    reception: '/login/reception',
+    receptionist: '/login/reception',
+    admin: '/login/admin',
+  };
+  return <Navigate to={`${map[roleParam] || '/login/student'}${expired}`} replace />;
+}
+
 export default function App() {
   return (
     <Router>
@@ -35,7 +49,11 @@ export default function App() {
           <Route path="/gallery" element={<Gallery />} />
           <Route path="/testimonials" element={<Testimonials />} />
           <Route path="/contact" element={<Contact />} />
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={<LegacyLoginRedirect />} />
+          <Route path="/login/student" element={<Login fixedRole="student" />} />
+          <Route path="/login/teacher" element={<Login fixedRole="teacher" />} />
+          <Route path="/login/reception" element={<Login fixedRole="reception" />} />
+          <Route path="/login/admin" element={<Login fixedRole="admin" />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/admissions" element={<Admissions />} />
           <Route path="/halloffame" element={<HallOfFame />} />

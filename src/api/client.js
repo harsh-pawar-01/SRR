@@ -6,12 +6,25 @@
 const rawApiUrl = import.meta.env.VITE_API_URL || '';
 const BASE_URL = rawApiUrl.endsWith('/') ? rawApiUrl.slice(0, -1) : rawApiUrl;
 
+function getLoginPathForCachedUser() {
+    try {
+        const cached = JSON.parse(localStorage.getItem('srr_user') || 'null');
+        if (cached?.role === 'admin') return '/login/admin';
+        if (cached?.role === 'teacher') return '/login/teacher';
+        if (cached?.role === 'reception' || cached?.role === 'receptionist') return '/login/reception';
+    } catch {
+        // ignore parse errors
+    }
+    return '/login/student';
+}
+
 function handleUnauthorized() {
+    const loginPath = getLoginPathForCachedUser();
     localStorage.removeItem('srr_token');
     localStorage.removeItem('srr_user');
     window.dispatchEvent(new CustomEvent('auth:unauthorized', { detail: { expired: true } }));
     if (!window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/forgot-password')) {
-        window.location.href = '/login?expired=1';
+        window.location.href = `${loginPath}?expired=1`;
     }
 }
 

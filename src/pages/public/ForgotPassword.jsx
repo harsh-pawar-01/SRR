@@ -6,6 +6,11 @@ import { api } from '../../api/client';
 
 export default function ForgotPassword() {
   const [searchParams] = useSearchParams();
+  const rawRole = searchParams.get('role');
+  const backRole = ['student', 'teacher', 'reception', 'receptionist', 'admin'].includes(rawRole)
+    ? (rawRole === 'receptionist' ? 'reception' : rawRole)
+    : 'student';
+  const loginPath = `/login/${backRole}`;
   const initialToken = searchParams.get('token') || '';
   const [mode, setMode] = useState(initialToken ? 'reset' : 'request');
   const [identifier, setIdentifier] = useState('');
@@ -62,7 +67,7 @@ export default function ForgotPassword() {
         </Link>
         <div className="flex items-center gap-3">
           <ThemeToggle />
-          <Link to="/login" className="px-4 py-2 bg-emerald-50 dark:bg-slate-800 border border-emerald-200 dark:border-slate-700 text-emerald-700 dark:text-emerald-300 text-xs font-bold rounded-xl flex items-center gap-1.5">
+          <Link to={loginPath} className="px-4 py-2 bg-emerald-50 dark:bg-slate-800 border border-emerald-200 dark:border-slate-700 text-emerald-700 dark:text-emerald-300 text-xs font-bold rounded-xl flex items-center gap-1.5">
             <ArrowLeft className="w-4 h-4" /> Back to Login
           </Link>
         </div>

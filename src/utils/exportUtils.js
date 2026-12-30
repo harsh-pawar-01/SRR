@@ -192,9 +192,12 @@ export function exportSalarySlipPDF(payrollRecord, userProfile) {
     doc.text(`Role / Subject: ${userProfile?.role || payrollRecord.users?.role || 'Teacher'} ${userProfile?.subject ? `(${userProfile.subject})` : ''}`, 28, 114);
     doc.text(`Status: ${payrollRecord.status}`, 390, 96);
     doc.text(`Paid Date: ${payrollRecord.paid_date || 'Pending'}`, 390, 114);
+    if (payrollRecord.payment_method) {
+        doc.text(`Method: ${payrollRecord.payment_method}`, 390, 128);
+    }
 
     autoTable(doc, {
-        startY: 132,
+        startY: 140,
         theme: 'grid',
         styles: { fontSize: 10, cellPadding: 8 },
         headStyles: { fillColor: [5, 150, 105], textColor: 255 },
@@ -209,7 +212,7 @@ export function exportSalarySlipPDF(payrollRecord, userProfile) {
 
     doc.setFontSize(8);
     doc.setTextColor(100, 116, 139);
-    doc.text(`Ref: ${payrollRecord.reference_id || 'Academy Bank Transfer'}`, 28, doc.internal.pageSize.getHeight() - 28);
+    doc.text(`Ref: ${payrollRecord.reference_id || '-'}  |  External payment record (processed outside app)`, 28, doc.internal.pageSize.getHeight() - 28);
     doc.text('Authorized Directorate Signature', 400, doc.internal.pageSize.getHeight() - 28);
     doc.save(`salary-slip-${(payrollRecord.month_year || 'month').replace(/\s+/g, '-')}.pdf`);
 }

@@ -542,7 +542,10 @@ exports.updateStudent = async (req, res, next) => {
         }
 
         if (hasUserUpdates) {
-            await supabase.from('users').update(userUpdates).eq('id', updatedStudent.user_id);
+            const { error: uErr } = await supabase.from('users').update(userUpdates).eq('id', updatedStudent.user_id);
+            if (uErr) {
+                return res.status(400).json({ success: false, message: uErr.message });
+            }
         }
 
         await logActivity(req, 'STUDENT_UPDATED', 'student', id, {

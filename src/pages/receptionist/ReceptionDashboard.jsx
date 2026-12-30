@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   GraduationCap, LogOut, ShieldCheck, BarChart2, UserPlus, MessageSquare,
   CreditCard, Users, CalendarCheck, ClipboardList, CheckCircle2, AlertCircle,
-  XCircle, Save, Send, Loader2
+  XCircle, Save, Send, Loader2, DollarSign
 } from 'lucide-react';
 import ThemeToggle from '../../components/ThemeToggle';
 import NotificationBell from '../../components/NotificationBell';
@@ -13,6 +13,8 @@ import ReceptionEnquiriesTab from '../../components/reception/ReceptionEnquiries
 import ReceptionFeesTab from '../../components/reception/ReceptionFeesTab';
 import ReceptionStudentsTab from '../../components/reception/ReceptionStudentsTab';
 import ReceptionDeskTab from '../../components/reception/ReceptionDeskTab';
+import AbsentWhatsAppQueue from '../../components/AbsentWhatsAppQueue';
+import StaffSalaryTab from '../../components/StaffSalaryTab';
 
 const TABS = [
   { id: 'overview', label: 'Dashboard', icon: BarChart2 },
@@ -22,6 +24,7 @@ const TABS = [
   { id: 'students', label: 'Students & ID Cards', icon: Users },
   { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
   { id: 'desk', label: 'Visitors / Complaints', icon: ClipboardList },
+  { id: 'salary', label: 'Salary & Slips', icon: DollarSign },
 ];
 
 export default function ReceptionDashboard() {
@@ -44,6 +47,7 @@ export default function ReceptionDashboard() {
   const [students, setStudents] = useState([]);
   const [attMap, setAttMap] = useState({});
   const [loadingAtt, setLoadingAtt] = useState(false);
+  const [waQueue, setWaQueue] = useState(null);
 
   const notify = useCallback((type, message) => {
     setToast({ type, message });
@@ -137,25 +141,19 @@ export default function ReceptionDashboard() {
     try {
       const list = students.map((s) => ({ studentId: s.id, status: attMap[s.id] || 'Present' }));
       const res = await api.post('/api/attendance', { date: attDate, attendanceList: list });
-      if (res.success) notify('success', res.message);
+      if (res.success) {
+        notify('success', res.message);
+        const absents = students.filter((s) => (attMap[s.id] || 'Present') === 'Absent');
+        setWaQueue({ date: attDate, absentStudents: absents });
+      }
     } catch (err) {
       notify('error', err.message);
     }
   };
 
-  const sendAbsentWhatsApp = () => {
-    const absents = students.filter((s) => attMap[s.id] === 'Absent');
-    if (absents.length === 0) {
-      notify('success', 'No absent students for selected date.');
-      return;
-    }
-    const first = absents[0];
-    const phone = (first.parent_mobile_no || '').replace(/\D/g, '');
-    const msg = encodeURIComponent(
-      `Namaskar ${first.parent_name},\nYour ward *${first.users?.name}* (${first.class_grade}) was marked *ABSENT* today (${attDate}). - SRR Academy`
-    );
-    window.open(`https://wa.me/${phone}?text=${msg}`, '_blank', 'noopener,noreferrer');
-    notify('success', `Opened WhatsApp alert for ${absents.length} absent student(s).`);
+  const openWhatsAppQueue = () => {
+    const absents = students.filter((s) => (attMap[s.id] || 'Present') === 'Absent');
+    setWaQueue({ date: attDate, absentStudents: absents });
   };
 
   return (
@@ -210,6 +208,7 @@ export default function ReceptionDashboard() {
         {activeTab === 'fees' && <ReceptionFeesTab notify={notify} />}
         {activeTab === 'students' && <ReceptionStudentsTab notify={notify} />}
         {activeTab === 'desk' && <ReceptionDeskTab notify={notify} />}
+        {activeTab === 'salary' && <StaffSalaryTab user={user} notify={notify} />}
 
         {activeTab === 'admission' && (
           <div className="bg-white dark:bg-slate-900 border border-emerald-100 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
@@ -259,9 +258,16 @@ export default function ReceptionDashboard() {
               <div className="flex flex-wrap gap-2">
                 <input type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold" />
                 <button onClick={saveAttendance} className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"><Save className="w-3.5 h-3.5" /> Save</button>
-                <button onClick={sendAbsentWhatsApp} className="px-4 py-2 bg-green-600 text-white rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"><Send className="w-3.5 h-3.5" /> WhatsApp Alert</button>
+                <button onClick={openWhatsAppQueue} className="px-4 py-2 bg-green-600 text-white rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer"><Send className="w-3.5 h-3.5" /> WhatsApp Alert Queue</button>
               </div>
             </div>
+            {waQueue && (
+              <AbsentWhatsAppQueue
+                absentStudents={waQueue.absentStudents}
+                date={waQueue.date}
+                onClose={() => setWaQueue(null)}
+              />
+            )}
             {loadingAtt ? <div className="py-10 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-emerald-600" /></div> :
               students.map((s) => {
                 const st = attMap[s.id] || 'Present';
