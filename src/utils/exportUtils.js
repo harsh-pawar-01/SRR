@@ -44,7 +44,9 @@ export function exportReceiptPDF(payment, settings = null) {
     const academyName = settings?.academy_name || 'Shri Rajlaxmi Royal Academy of Science';
     const address = settings?.address || 'Vita, Dist. Sangli, Maharashtra';
     const phone = settings?.phone || '';
-    const currency = settings?.currency_symbol || 'INR ';
+    const rawCurrency = settings?.currency_symbol || 'INR ';
+    // Built-in jsPDF Helvetica cannot render Unicode '₹' (outputs garbled '¹' and breaks spacing)
+    const currency = /[^\x20-\x7E]/.test(rawCurrency) ? 'Rs. ' : rawCurrency;
     const fee = payment?.fees || {};
     const student = fee?.students || {};
     const user = student?.users || {};

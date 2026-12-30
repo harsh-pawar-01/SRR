@@ -90,7 +90,7 @@ app.use(express.json({ limit: '1mb' }));
 // Strict Rate Limiting on Login & Public Form Endpoints
 const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 20, // 20 requests per window
+    max: process.env.NODE_ENV !== 'production' && process.env.E2E_TEST_MODE === 'true' ? 120 : 20,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -168,10 +168,17 @@ app.use('/api/reception', receptionRoutes);
 
 // Centralized Error Handler (Never leak stack traces in production)
 app.use((err, req, res, next) => {
-    const statusCode = err.statusCode || (res.statusCode >= 400 ? res.statusCode : 500);
+    let statusCode = err.statusCode || (res.statusCode >= 400 ? res.statusCode : 500);
+    let message = err.message || 'Internal Server Error';
+    if (err.code === 'LIMIT_FILE_SIZE') {
+        statusCode = 413;
+        message = 'File is too large. Maximum allowed upload size is 10 MB.';
+    } else if (err.name === 'MulterError') {
+        statusCode = 400;
+    }
     res.status(statusCode).json({
         success: false,
-        message: err.message || 'Internal Server Error',
+        message,
         ...(process.env.NODE_ENV === 'production' ? {} : { stack: err.stack }),
     });
 });

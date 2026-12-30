@@ -106,9 +106,9 @@ export default function TeacherMaterialsTab({ activeSubject, notify }) {
             <option value="12th">12th Standard</option>
           </select>
           {form.material_type === 'file' ? (
-            <input type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="px-3 py-1.5 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-xs" />
+            <input key="material-file" type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="px-3 py-1.5 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-xs" />
           ) : (
-            <input required type="url" placeholder="https://youtube.com/..." value={form.external_url} onChange={(e) => setForm({ ...form, external_url: e.target.value })} className="px-3 py-2 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-xs" />
+            <input key="material-url" required type="url" placeholder="https://youtube.com/..." value={form.external_url || ''} onChange={(e) => setForm({ ...form, external_url: e.target.value })} className="px-3 py-2 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-xs" />
           )}
         </div>
         <textarea rows={2} placeholder="Short description or study instructions" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full px-3 py-2 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-xs" />

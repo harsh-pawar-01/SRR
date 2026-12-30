@@ -112,7 +112,7 @@ export default function StudentFeesTab({ user, notify }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2"><CreditCard className="w-5 h-5 text-emerald-600" /> Fee Ledger</h3>
-                <p className="text-xs text-slate-500">Due Date: {fee.due_date}</p>
+                <p className="text-xs text-slate-500">Due Date: {fee.due_date} • Net Payable: <strong className="text-slate-700 dark:text-slate-200">₹{net.toLocaleString()}</strong></p>
               </div>
               <StatusBadge status={fee.status} />
             </div>

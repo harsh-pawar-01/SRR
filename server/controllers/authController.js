@@ -3,6 +3,8 @@
  * Authentication, session identity, self-profile editing, photo upload, and password change.
  */
 
+const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -314,6 +316,13 @@ exports.forgotPassword = async (req, res, next) => {
             await logActivity({ user, headers: req.headers, socket: req.socket }, 'PASSWORD_RESET_REQUESTED', 'user', user.id, {
                 username: user.username,
             });
+
+            // Test-mode only local capture (never sent over HTTP, never sent via email, never active in production)
+            if (process.env.NODE_ENV !== 'production' && process.env.E2E_RESET_TOKEN_FILE && user.username.startsWith('test_')) {
+                const target = path.resolve(process.env.E2E_RESET_TOKEN_FILE);
+                fs.mkdirSync(path.dirname(target), { recursive: true });
+                fs.writeFileSync(target, JSON.stringify({ username: user.username, token: rawToken, expiresAt }), 'utf8');
+            }
 
             // Log token only to server console in non-production dev environments if no mailer is wired
             if (process.env.NODE_ENV !== 'production') {

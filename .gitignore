@@ -6,3 +6,7 @@ server/.env.test
 dist/
 build/
 .DS_Store
+test-results/
+playwright-report/
+e2e/.auth/
+e2e/.env.local
